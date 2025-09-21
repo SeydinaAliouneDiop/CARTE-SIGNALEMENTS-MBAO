@@ -1,0 +1,5 @@
+Flask
+Flask-Cors
+Flask-SQLAlchemy
+geoalchemy2
+psycopg2-binary
