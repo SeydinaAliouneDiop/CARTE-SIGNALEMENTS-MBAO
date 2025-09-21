@@ -1,4 +1,4 @@
-from flask import Flask, request, jsonify, send_from_directory
+from flask import Flask, request, jsonify, send_from_directory, render_template
 from flask_sqlalchemy import SQLAlchemy
 from flask_cors import CORS
 from datetime import datetime
@@ -9,12 +9,12 @@ from geoalchemy2 import Geometry
 # App + Config
 # ---------------------------
 app = Flask("_name_")
-CORS(app, resources={r"/": {"origins": ""}})
+CORS(app)  # permet d'accepter les requêtes depuis n'importe quelle origine
 
 # Charger la configuration depuis config.py
 app.config.from_pyfile("config.py")
 
-# S'assurer que le dossier upload existe
+# S'assurer que le dossier uploads existe
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
 db = SQLAlchemy(app)
@@ -23,7 +23,7 @@ db = SQLAlchemy(app)
 # Modèle
 # ---------------------------
 class Signalement(db.Model):
-    _tablename_ = "signalement"
+    __tablename__ = "signalement"
 
     id = db.Column(db.Integer, primary_key=True)
     type = db.Column(db.String(50), nullable=False)
@@ -41,7 +41,6 @@ class Signalement(db.Model):
             coords = geom_text.replace("POINT(", "").replace(")", "").split(" ")
             lng = float(coords[0])
             lat = float(coords[1])
-
         return {
             "id": self.id,
             "type": self.type,
@@ -54,8 +53,12 @@ class Signalement(db.Model):
         }
 
 # ---------------------------
-# Route POST signalement
+# Routes
 # ---------------------------
+@app.route("/")
+def index():
+    return render_template("carte_zac_mbao.html")
+
 @app.route("/api/signalements", methods=["POST"])
 def creer_signalement():
     try:
@@ -90,9 +93,6 @@ def creer_signalement():
         db.session.rollback()
         return jsonify({"error": str(e)}), 500
 
-# ---------------------------
-# Route GET signalements
-# ---------------------------
 @app.route("/api/signalements", methods=["GET"])
 def lister_signalements():
     try:
@@ -101,9 +101,6 @@ def lister_signalements():
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
-# ---------------------------
-# Route pour servir les photos
-# ---------------------------
 @app.route("/uploads/<filename>")
 def serve_upload(filename):
     return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
@@ -113,5 +110,5 @@ def serve_upload(filename):
 # ---------------------------
 if "_name_" == "_main_":
     with app.app_context():
-        db.create_all()
+        db.create_all()  # crée les tables si elles n'existent pas
     app.run(debug=True)

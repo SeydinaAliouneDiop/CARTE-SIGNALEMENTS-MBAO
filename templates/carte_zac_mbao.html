@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Carte Zac Mbao</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; margin:0; padding:0; }
+    h2 { text-align:center; margin:15px 0; }
+    .container { display:flex; flex-wrap:wrap; gap:20px; padding:20px; }
+    #map { flex:2; min-width:400px; height:600px; border:2px solid #ddd; border-radius:6px; }
+    #formSignalement { flex:1; min-width:280px; padding:15px; border:2px solid #ddd; border-radius:6px;
+      background:#f9f9f9; display:flex; flex-direction:column; gap:12px; }
+    #formSignalement label { font-weight:bold; margin-bottom:4px; }
+    #formSignalement input, #formSignalement select, #formSignalement button { padding:8px; border:1px solid #ccc; border-radius:4px; font-size:14px; }
+    #formSignalement button { background:#4CAF50; color:white; cursor:pointer; transition:background 0.3s; }
+    #formSignalement button:hover { background:#45a049; }
+    .popup-photo { max-width:200px; max-height:150px; margin-top:5px; border-radius:4px; }
+  </style>
+</head>
+<body>
+  <h2>Carte des Signalements</h2>
+  <div class="container">
+    <div id="map"></div>
+
+    <form id="formSignalement" enctype="multipart/form-data">
+      <label>Type:</label>
+      <select id="type" name="type">
+        <option value="Déchets">🗑 Déchets</option>
+        <option value="Éclairage">💡 Éclairage</option>
+        <option value="Route">🛣 Route</option>
+        <option value="Autre">❓ Autre</option>
+      </select>
+
+      <label>Description:</label>
+      <input type="text" id="description" name="description" placeholder="Décris le problème...">
+
+      <label>Photo:</label>
+      <input type="file" id="photo" name="photo" accept="image/*">
+
+      <input type="hidden" id="latitude" name="latitude">
+      <input type="hidden" id="longitude" name="longitude">
+
+      <button type="submit">📌 Envoyer le signalement</button>
+    </form>
+  </div>
+
+  <script>
+    var map = L.map('map').setView([14.678, -17.461], 15);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution:'© OpenStreetMap' }).addTo(map);
+
+    var icons = {
+      "Déchets": L.icon({ iconUrl:"https://cdn-icons-png.flaticon.com/512/309/309668.png", iconSize:[32,32] }),
+      "Éclairage": L.icon({ iconUrl:"https://cdn-icons-png.flaticon.com/512/702/702814.png", iconSize:[32,32] }),
+      "Route": L.icon({ iconUrl:"https://cdn-icons-png.flaticon.com/512/684/684908.png", iconSize:[32,32] }),
+      "Autre": L.icon({ iconUrl:"https://cdn-icons-png.flaticon.com/512/565/565547.png", iconSize:[32,32] })
+    };
+
+    function chargerSignalements() {
+      fetch("/api/signalements")
+        .then(r => r.json())
+        .then(data => {
+          data.forEach(sig => {
+            if (!sig.geom) return;
+            const coords = sig.geom.replace("POINT(", "").replace(")", "").split(" ");
+            const lng = parseFloat(coords[0]);
+            const lat = parseFloat(coords[1]);
+            let popupContent = `<b>${sig.type}</b><br>${sig.description || ""}<br>${sig.date || ""}`;
+            if(sig.photo){
+              popupContent += `<br><img class="popup-photo" src="/uploads/${sig.photo}" alt="photo">`;
+            }
+            L.marker([lat, lng], { icon: icons[sig.type] || icons["Autre"] })
+              .addTo(map)
+              .bindPopup(popupContent);
+          });
+        });
+    }
+
+    chargerSignalements();
+
+    map.on("click", function(e){
+      document.getElementById("latitude").value = e.latlng.lat;
+      document.getElementById("longitude").value = e.latlng.lng;
+      alert("Coordonnées ajoutées au formulaire !");
+    });
+
+    document.getElementById("formSignalement").addEventListener("submit", function(e){
+      e.preventDefault();
+      var lat = document.getElementById("latitude").value;
+      var lng = document.getElementById("longitude").value;
+      if(!lat || !lng){
+        alert("⚠ Clique sur la carte pour choisir l’emplacement !");
+        return;
+      }
+      var formData = new FormData(this);
+      fetch("/api/signalements", { method: "POST", body: formData })
+        .then(r => r.json())
+        .then(res => {
+          if(res.error){ alert("Erreur: " + res.error); return; }
+          alert(res.message);
+          map.eachLayer(layer => { if(layer instanceof L.Marker) map.removeLayer(layer); });
+          chargerSignalements();
+        })
+        .catch(err => console.error("Erreur POST signalement:", err));
+    });
+  </script>
+</body>
+</html>
