@@ -11,8 +11,13 @@ from geoalchemy2 import Geometry
 app = Flask("_name_")
 CORS(app)  # permet d'accepter les requêtes depuis n'importe quelle origine
 
-# Charger la configuration depuis config.py
-app.config.from_pyfile("config.py")
+# Config via variables d'environnement
+app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get(
+    "SQLALCHEMY_DATABASE_URI",
+    "postgresql://postgres:SAD@localhost/zacmbao"  # fallback local
+)
+app.config['UPLOAD_FOLDER'] = os.environ.get("UPLOAD_FOLDER", "uploads")
+app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 # S'assurer que le dossier uploads existe
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
@@ -111,4 +116,5 @@ def serve_upload(filename):
 if "_name_" == "_main_":
     with app.app_context():
         db.create_all()  # crée les tables si elles n'existent pas
-    app.run(debug=True)
+    port = int(os.environ.get("PORT", 5000))
+    app.run(debug=True, host="0.0.0.0", port=port)
