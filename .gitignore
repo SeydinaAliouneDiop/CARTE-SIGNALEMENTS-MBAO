@@ -1,0 +1,31 @@
+# ---- Environnement Python ----
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.sqlite3
+*.db
+
+# ---- Virtualenv ----
+env/
+venv/
+ENV/
+*.egg-info/
+.eggs/
+*.egg
+
+# ---- Config / secrets ----
+config.py
+instance/
+*.env
+
+# ---- Fichiers uploadés ----
+uploads/
+
+# ---- Logs ----
+*.log
+
+# ---- Autres ----
+.DS_Store
+.idea/
+.vscode/
