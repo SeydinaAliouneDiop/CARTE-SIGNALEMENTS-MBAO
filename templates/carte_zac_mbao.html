@@ -9,7 +9,7 @@
     body { font-family: Arial, sans-serif; margin:0; padding:0; }
     h2 { text-align:center; margin:15px 0; }
     .container { display:flex; flex-wrap:wrap; gap:20px; padding:20px; }
-    #map { flex:2; min-width:400px; height:600px; border:2px solid #ddd; border-radius:6px; }
+    #map { flex:2; min-width:400px; height:600px; border:2px solid #ddd; border-radius:6px; position:relative; }
     #formSignalement { flex:1; min-width:280px; padding:15px; border:2px solid #ddd; border-radius:6px;
       background:#f9f9f9; display:flex; flex-direction:column; gap:12px; }
     #formSignalement label { font-weight:bold; margin-bottom:4px; }
@@ -17,12 +17,29 @@
     #formSignalement button { background:#4CAF50; color:white; cursor:pointer; transition:background 0.3s; }
     #formSignalement button:hover { background:#45a049; }
     .popup-photo { max-width:200px; max-height:150px; margin-top:5px; border-radius:4px; }
+
+    /* bouton me localiser */
+    .locate-btn {
+      position:absolute;
+      top:10px;
+      left:10px;
+      z-index:1000;
+      background:white;
+      border:2px solid #4CAF50;
+      padding:6px 10px;
+      border-radius:4px;
+      cursor:pointer;
+      font-size:14px;
+    }
+    .locate-btn:hover { background:#f0f0f0; }
   </style>
 </head>
 <body>
   <h2>Carte des Signalements</h2>
   <div class="container">
-    <div id="map"></div>
+    <div id="map">
+      <button class="locate-btn" onclick="meLocaliser()">📍 Me localiser</button>
+    </div>
 
     <form id="formSignalement" enctype="multipart/form-data">
       <label>Type:</label>
@@ -66,10 +83,19 @@
             const coords = sig.geom.replace("POINT(", "").replace(")", "").split(" ");
             const lng = parseFloat(coords[0]);
             const lat = parseFloat(coords[1]);
-            let popupContent = `<b>${sig.type}</b><br>${sig.description || ""}<br>${sig.date || ""}`;
-            if(sig.photo){
-              popupContent += `<br><img class="popup-photo" src="/uploads/${sig.photo}" alt="photo">`;
+
+            let popupContent = `
+              <b>${sig.type}</b><br>
+              ${sig.description || ""}<br>
+              ${sig.date || ""}
+            `;
+
+            if (sig.photo) {
+              popupContent += `
+                <br><img class="popup-photo" src="/uploads/${sig.photo}" alt="photo">
+              `;
             }
+
             L.marker([lat, lng], { icon: icons[sig.type] || icons["Autre"] })
               .addTo(map)
               .bindPopup(popupContent);
@@ -90,7 +116,7 @@
       var lat = document.getElementById("latitude").value;
       var lng = document.getElementById("longitude").value;
       if(!lat || !lng){
-        alert("⚠ Clique sur la carte pour choisir l’emplacement !");
+        alert("⚠ Clique sur la carte ou utilise '📍 Me localiser' pour choisir l’emplacement !");
         return;
       }
       var formData = new FormData(this);
@@ -99,11 +125,27 @@
         .then(res => {
           if(res.error){ alert("Erreur: " + res.error); return; }
           alert(res.message);
+
+          // Recharger la carte propre
           map.eachLayer(layer => { if(layer instanceof L.Marker) map.removeLayer(layer); });
+          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution:'© OpenStreetMap' }).addTo(map);
           chargerSignalements();
         })
         .catch(err => console.error("Erreur POST signalement:", err));
     });
+
+    // 📍 Fonction me localiser
+    function meLocaliser(){
+      map.locate({ setView:true, maxZoom:18 });
+      map.on("locationfound", function(e){
+        document.getElementById("latitude").value = e.latlng.lat;
+        document.getElementById("longitude").value = e.latlng.lng;
+        L.marker(e.latlng).addTo(map).bindPopup("Vous êtes ici").openPopup();
+      });
+      map.on("locationerror", function(){
+        alert("Impossible de récupérer votre position 😥");
+      });
+    }
   </script>
 </body>
 </html>
