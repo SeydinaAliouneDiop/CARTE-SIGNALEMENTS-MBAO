@@ -6,66 +6,180 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
   <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
   <style>
-    body { font-family: Arial, sans-serif; margin:0; padding:0; }
-    h2 { text-align:center; margin:15px 0; }
-    .container { display:flex; flex-wrap:wrap; gap:20px; padding:20px; }
-    #map { flex:2; min-width:400px; height:600px; border:2px solid #ddd; border-radius:6px; position:relative; }
-    #formSignalement { flex:1; min-width:280px; padding:15px; border:2px solid #ddd; border-radius:6px;
-      background:#f9f9f9; display:flex; flex-direction:column; gap:12px; }
-    #formSignalement label { font-weight:bold; margin-bottom:4px; }
-    #formSignalement input, #formSignalement select, #formSignalement button { padding:8px; border:1px solid #ccc; border-radius:4px; font-size:14px; }
-    #formSignalement button { background:#4CAF50; color:white; cursor:pointer; transition:background 0.3s; }
-    #formSignalement button:hover { background:#45a049; }
-    .popup-photo { max-width:200px; max-height:150px; margin-top:5px; border-radius:4px; }
-
-    /* bouton me localiser */
-    .locate-btn {
-      position:absolute;
-      top:10px;
-      left:10px;
-      z-index:1000;
-      background:white;
-      border:2px solid #4CAF50;
-      padding:6px 10px;
-      border-radius:4px;
-      cursor:pointer;
-      font-size:14px;
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', Arial, sans-serif;
     }
-    .locate-btn:hover { background:#f0f0f0; }
+
+    /* Carte plein écran */
+    #map {
+      width: 100%;
+      height: 100vh;
+    }
+
+    /* Panneau formulaire flottant */
+    #formSignalement {
+      position: absolute;
+      top: 70px;
+      right: 20px;
+      width: 320px;
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.25);
+      padding: 20px;
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+
+    #formSignalement label {
+      font-weight: 600;
+      color: #333;
+    }
+
+    #formSignalement input,
+    #formSignalement select,
+    #formSignalement button {
+      padding: 10px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 15px;
+    }
+
+    #formSignalement button {
+      background: #4CAF50;
+      color: white;
+      cursor: pointer;
+      font-weight: bold;
+      transition: background 0.3s, transform 0.1s;
+    }
+    #formSignalement button:hover {
+      background: #45a049;
+      transform: scale(1.03);
+    }
+
+    /* Bouton me localiser */
+    .locate-btn {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      z-index: 1000;
+      background: white;
+      border: 2px solid #4CAF50;
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: bold;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+    }
+    .locate-btn:hover { background: #f0f0f0; }
+
+    /* Toast notification */
+    .toast {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      min-width: 250px;
+      padding: 15px 20px;
+      border-radius: 8px;
+      color: white;
+      font-weight: bold;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      opacity: 0;
+      transform: translateY(-20px);
+      transition: opacity 0.4s, transform 0.4s;
+      z-index: 2000;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .toast.success { background: #28a745; }
+    .toast.error { background: #dc3545; }
+
+    /* Légende */
+    .legend {
+      position: absolute;
+      bottom: 20px;
+      left: 20px;
+      background: white;
+      padding: 10px 15px;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+      font-size: 14px;
+      line-height: 22px;
+      z-index: 1000;
+    }
+    .legend img {
+      width: 18px;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+
+    /* Responsive smartphone */
+    @media (max-width: 768px) {
+      #formSignalement {
+        top: auto;
+        bottom: 0;
+        right: 0;
+        width: 100%;
+        border-radius: 12px 12px 0 0;
+        max-height: 50vh;
+        overflow-y: auto;
+      }
+      .locate-btn {
+        top: 10px;
+        left: 10px;
+      }
+      .legend {
+        bottom: 80px;
+      }
+    }
   </style>
 </head>
 <body>
-  <h2>Carte des Signalements</h2>
-  <div class="container">
-    <div id="map">
-      <button class="locate-btn" onclick="meLocaliser()">📍 Me localiser</button>
-    </div>
+  <div id="map">
+    <button class="locate-btn" onclick="meLocaliser()">📍 Me localiser</button>
+  </div>
 
-    <form id="formSignalement" enctype="multipart/form-data">
-      <label>Type:</label>
-      <select id="type" name="type">
-        <option value="Déchets">🗑 Déchets</option>
-        <option value="Éclairage">💡 Éclairage</option>
-        <option value="Route">🛣 Route</option>
-        <option value="Autre">❓ Autre</option>
-      </select>
+  <form id="formSignalement" enctype="multipart/form-data">
+    <label>Type:</label>
+    <select id="type" name="type">
+      <option value="Déchets">🗑 Déchets</option>
+      <option value="Éclairage">💡 Éclairage</option>
+      <option value="Route">🛣 Route</option>
+      <option value="Autre">❓ Autre</option>
+    </select>
 
-      <label>Description:</label>
-      <input type="text" id="description" name="description" placeholder="Décris le problème...">
+    <label>Description:</label>
+    <input type="text" id="description" name="description" placeholder="Décris le problème...">
 
-      <label>Photo:</label>
-      <input type="file" id="photo" name="photo" accept="image/*">
+    <label>Photo:</label>
+    <input type="file" id="photo" name="photo" accept="image/*">
 
-      <input type="hidden" id="latitude" name="latitude">
-      <input type="hidden" id="longitude" name="longitude">
+    <input type="hidden" id="latitude" name="latitude">
+    <input type="hidden" id="longitude" name="longitude">
 
-      <button type="submit">📌 Envoyer le signalement</button>
-    </form>
+    <button type="submit">📌 Envoyer le signalement</button>
+  </form>
+
+  <div id="toast" class="toast"></div>
+
+  <div class="legend">
+    <b>Légende :</b><br>
+    <img src="https://cdn-icons-png.flaticon.com/512/309/309668.png"> Déchets<br>
+    <img src="https://cdn-icons-png.flaticon.com/512/702/702814.png"> Éclairage<br>
+    <img src="https://cdn-icons-png.flaticon.com/512/684/684908.png"> Route<br>
+    <img src="https://cdn-icons-png.flaticon.com/512/565/565547.png"> Autre
   </div>
 
   <script>
     var map = L.map('map').setView([14.678, -17.461], 15);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution:'© OpenStreetMap' }).addTo(map);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution:'© OpenStreetMap'
+    }).addTo(map);
 
     var icons = {
       "Déchets": L.icon({ iconUrl:"https://cdn-icons-png.flaticon.com/512/309/309668.png", iconSize:[32,32] }),
@@ -74,7 +188,20 @@
       "Autre": L.icon({ iconUrl:"https://cdn-icons-png.flaticon.com/512/565/565547.png", iconSize:[32,32] })
     };
 
+    var signalementsLayer = L.layerGroup().addTo(map);
+    var pointChoisi;
+
+    function showToast(message, type="success") {
+      const toast = document.getElementById("toast");
+      toast.textContent = message;
+      toast.className = "toast " + type + " show";
+      setTimeout(() => {
+        toast.className = "toast " + type;
+      }, 4000);
+    }
+
     function chargerSignalements() {
+      signalementsLayer.clearLayers();
       fetch("/api/signalements")
         .then(r => r.json())
         .then(data => {
@@ -91,13 +218,11 @@
             `;
 
             if (sig.photo) {
-              popupContent += `
-                <br><img class="popup-photo" src="/uploads/${sig.photo}" alt="photo">
-              `;
+              popupContent += `<br><img class="popup-photo" src="/uploads/${sig.photo}" alt="photo">`;
             }
 
             L.marker([lat, lng], { icon: icons[sig.type] || icons["Autre"] })
-              .addTo(map)
+              .addTo(signalementsLayer)
               .bindPopup(popupContent);
           });
         });
@@ -105,45 +230,64 @@
 
     chargerSignalements();
 
-    map.on("click", function(e){
+    map.on("click", function(e) {
       document.getElementById("latitude").value = e.latlng.lat;
       document.getElementById("longitude").value = e.latlng.lng;
-      alert("Coordonnées ajoutées au formulaire !");
+
+      if (pointChoisi) map.removeLayer(pointChoisi);
+      pointChoisi = L.marker(e.latlng, { draggable: true }).addTo(map);
+      pointChoisi.bindPopup("📌 Position choisie").openPopup();
+
+      pointChoisi.on("moveend", function(ev) {
+        document.getElementById("latitude").value = ev.target.getLatLng().lat;
+        document.getElementById("longitude").value = ev.target.getLatLng().lng;
+      });
+
+      showToast("📍 Position enregistrée sur la carte");
     });
 
-    document.getElementById("formSignalement").addEventListener("submit", function(e){
+    document.getElementById("formSignalement").addEventListener("submit", function(e) {
       e.preventDefault();
       var lat = document.getElementById("latitude").value;
       var lng = document.getElementById("longitude").value;
-      if(!lat || !lng){
-        alert("⚠ Clique sur la carte ou utilise '📍 Me localiser' pour choisir l’emplacement !");
+
+      if (!lat || !lng) {
+        showToast("⚠ Clique sur la carte ou utilise '📍 Me localiser' pour choisir l’emplacement !", "error");
         return;
       }
+
       var formData = new FormData(this);
       fetch("/api/signalements", { method: "POST", body: formData })
         .then(r => r.json())
         .then(res => {
-          if(res.error){ alert("Erreur: " + res.error); return; }
-          alert(res.message);
-
-          // Recharger la carte propre
-          map.eachLayer(layer => { if(layer instanceof L.Marker) map.removeLayer(layer); });
-          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution:'© OpenStreetMap' }).addTo(map);
+          if (res.error) {
+            showToast("Erreur: " + res.error, "error");
+          } else {
+            showToast("✅ " + res.message, "success");
+            this.reset();
+            if (pointChoisi) {
+              map.removeLayer(pointChoisi);
+              pointChoisi = null;
+            }
+          }
           chargerSignalements();
         })
-        .catch(err => console.error("Erreur POST signalement:", err));
+        .catch(err => {
+          showToast("Erreur d’envoi.", "error");
+          console.error("Erreur POST signalement:", err);
+        });
     });
 
-    // 📍 Fonction me localiser
-    function meLocaliser(){
+    function meLocaliser() {
       map.locate({ setView:true, maxZoom:18 });
-      map.on("locationfound", function(e){
+      map.on("locationfound", function(e) {
         document.getElementById("latitude").value = e.latlng.lat;
         document.getElementById("longitude").value = e.latlng.lng;
-        L.marker(e.latlng).addTo(map).bindPopup("Vous êtes ici").openPopup();
+        if (pointChoisi) map.removeLayer(pointChoisi);
+        pointChoisi = L.marker(e.latlng).addTo(map).bindPopup("Vous êtes ici").openPopup();
       });
-      map.on("locationerror", function(){
-        alert("Impossible de récupérer votre position 😥");
+      map.on("locationerror", function() {
+        showToast("Impossible de récupérer votre position 😥", "error");
       });
     }
   </script>

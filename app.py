@@ -4,14 +4,14 @@ from flask_cors import CORS
 from datetime import datetime
 import os
 from geoalchemy2 import Geometry
+from sqlalchemy import func
 
 # ---------------------------
 # App + Config
 # ---------------------------
-app = Flask("_name_")
-CORS(app)  # permet d'accepter les requêtes depuis n'importe quelle origine
+app = Flask(__name__)
+CORS(app)  # accepte les requêtes de n'importe quelle origine (dev)
 
-# Config via variables d'environnement
 app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get(
     "SQLALCHEMY_DATABASE_URI",
     "postgresql://postgres:SAD@localhost/zacmbao"  # fallback local
@@ -19,7 +19,6 @@ app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get(
 app.config['UPLOAD_FOLDER'] = os.environ.get("UPLOAD_FOLDER", "uploads")
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
-# S'assurer que le dossier uploads existe
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
 db = SQLAlchemy(app)
@@ -38,14 +37,11 @@ class Signalement(db.Model):
     geom = db.Column(Geometry("POINT", srid=4326))
 
     def to_dict(self):
-        geom_text = None
-        lat = None
-        lng = None
-        if self.geom is not None:
-            geom_text = db.session.scalar(self.geom.ST_AsText())
+        geom_text = db.session.scalar(func.ST_AsText(self.geom)) if self.geom else None
+        lat, lng = None, None
+        if geom_text:
             coords = geom_text.replace("POINT(", "").replace(")", "").split(" ")
-            lng = float(coords[0])
-            lat = float(coords[1])
+            lng, lat = float(coords[0]), float(coords[1])
         return {
             "id": self.id,
             "type": self.type,
@@ -63,6 +59,7 @@ class Signalement(db.Model):
 @app.route("/")
 def index():
     return render_template("carte_zac_mbao.html")
+
 
 @app.route("/api/signalements", methods=["POST"])
 def creer_signalement():
@@ -98,6 +95,7 @@ def creer_signalement():
         db.session.rollback()
         return jsonify({"error": str(e)}), 500
 
+
 @app.route("/api/signalements", methods=["GET"])
 def lister_signalements():
     try:
@@ -106,15 +104,17 @@ def lister_signalements():
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
+
 @app.route("/uploads/<filename>")
 def serve_upload(filename):
     return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
 
+
 # ---------------------------
 # Main
 # ---------------------------
-if "_name_" == "_main_":
+if __name__ == "__main__":
     with app.app_context():
-        db.create_all()  # crée les tables si elles n'existent pas
+        db.create_all()
     port = int(os.environ.get("PORT", 5000))
     app.run(debug=True, host="0.0.0.0", port=port)
