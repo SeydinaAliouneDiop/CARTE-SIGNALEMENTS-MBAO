@@ -4,20 +4,52 @@ from flask_cors import CORS
 from datetime import datetime
 import os
 from geoalchemy2 import Geometry
-from sqlalchemy import func
+from sqlalchemy import func, create_engine
+from sqlalchemy.pool import QueuePool
 
 # ---------------------------
 # App + Config
 # ---------------------------
 app = Flask(__name__)
-CORS(app)  # accepte les requêtes de n'importe quelle origine (dev)
+CORS(app)
 
-app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get(
+# Récupère l'URI depuis les variables d'environnement Render
+DATABASE_URL = os.environ.get(
     "SQLALCHEMY_DATABASE_URI",
-    "postgresql://postgres:SAD@localhost/zacmbao"  # fallback local
+    "postgresql://postgres:SAD@localhost/zacmbao"  # fallback local uniquement
 )
+
+# Fix SSL pour Render : remplace "postgres://" par "postgresql://" si nécessaire
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+
+# Ajoute sslmode=require si absent (obligatoire sur Render)
+if "sslmode" not in DATABASE_URL:
+    separator = "&" if "?" in DATABASE_URL else "?"
+    DATABASE_URL = DATABASE_URL + separator + "sslmode=require"
+
+app.config['SQLALCHEMY_DATABASE_URI'] = DATABASE_URL
 app.config['UPLOAD_FOLDER'] = os.environ.get("UPLOAD_FOLDER", "uploads")
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+
+# ✅ FIX PRINCIPAL : reconnexion automatique quand la connexion est morte
+# pool_pre_ping : teste la connexion avant chaque utilisation
+# pool_recycle  : recycle les connexions après 5 min (avant que Render les tue)
+# pool_size / max_overflow : limite les connexions simultanées (plan gratuit limité)
+app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
+    "pool_pre_ping": True,
+    "pool_recycle": 280,
+    "pool_size": 5,
+    "max_overflow": 2,
+    "pool_timeout": 30,
+    "connect_args": {
+        "connect_timeout": 10,
+        "keepalives": 1,
+        "keepalives_idle": 30,
+        "keepalives_interval": 10,
+        "keepalives_count": 5,
+    }
+}
 
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
@@ -29,12 +61,12 @@ db = SQLAlchemy(app)
 class Signalement(db.Model):
     __tablename__ = "signalement"
 
-    id = db.Column(db.Integer, primary_key=True)
-    type = db.Column(db.String(50), nullable=False)
+    id          = db.Column(db.Integer, primary_key=True)
+    type        = db.Column(db.String(50), nullable=False)
     description = db.Column(db.String(255), nullable=True)
-    photo = db.Column(db.String(255), nullable=True)
-    date = db.Column(db.DateTime, default=datetime.utcnow)
-    geom = db.Column(Geometry("POINT", srid=4326))
+    photo       = db.Column(db.String(255), nullable=True)
+    date        = db.Column(db.DateTime, default=datetime.utcnow)
+    geom        = db.Column(Geometry("POINT", srid=4326))
 
     def to_dict(self):
         geom_text = db.session.scalar(func.ST_AsText(self.geom)) if self.geom else None
@@ -43,14 +75,14 @@ class Signalement(db.Model):
             coords = geom_text.replace("POINT(", "").replace(")", "").split(" ")
             lng, lat = float(coords[0]), float(coords[1])
         return {
-            "id": self.id,
-            "type": self.type,
+            "id":          self.id,
+            "type":        self.type,
             "description": self.description,
-            "photo": self.photo,
-            "date": self.date.isoformat() if self.date else None,
-            "geom": geom_text,
-            "latitude": lat,
-            "longitude": lng
+            "photo":       self.photo,
+            "date":        self.date.isoformat() if self.date else None,
+            "geom":        geom_text,
+            "latitude":    lat,
+            "longitude":   lng
         }
 
 # ---------------------------
@@ -64,16 +96,16 @@ def index():
 @app.route("/api/signalements", methods=["POST"])
 def creer_signalement():
     try:
-        form = request.form
-        type_ = form.get("type")
+        form        = request.form
+        type_       = form.get("type")
         description = form.get("description")
-        lat = form.get("latitude")
-        lng = form.get("longitude")
+        lat         = form.get("latitude")
+        lng         = form.get("longitude")
 
         if not type_ or not lat or not lng:
-            return jsonify({"error": "Champs obligatoires manquants: type, latitude, longitude"}), 400
+            return jsonify({"error": "Champs obligatoires manquants : type, latitude, longitude"}), 400
 
-        photo_file = request.files.get("photo")
+        photo_file     = request.files.get("photo")
         photo_filename = None
         if photo_file:
             photo_filename = f"{datetime.utcnow().timestamp()}_{photo_file.filename}"
@@ -85,10 +117,8 @@ def creer_signalement():
             photo=photo_filename,
             geom=f"SRID=4326;POINT({lng} {lat})"
         )
-
         db.session.add(new_signalement)
         db.session.commit()
-
         return jsonify({"message": "Signalement créé", "id": new_signalement.id}), 201
 
     except Exception as e:
