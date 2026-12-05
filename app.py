@@ -1,6 +1,7 @@
 from flask import Flask, request, jsonify, send_from_directory, render_template
 from flask_sqlalchemy import SQLAlchemy
 from flask_cors import CORS
+
 from datetime import datetime
 import os
 from geoalchemy2 import Geometry
@@ -11,19 +12,17 @@ from sqlalchemy.pool import QueuePool
 # App + Config
 # ---------------------------
 app = Flask(__name__)
-CORS(app)
-
-# Récupère l'URI depuis les variables d'environnement Render
+CORS(app)  
 DATABASE_URL = os.environ.get(
     "SQLALCHEMY_DATABASE_URI",
-    "postgresql://postgres:SAD@localhost/zacmbao"  # fallback local uniquement
+    "postgresql://postgres:SAD@localhost/zacmbao"  
 )
 
-# Fix SSL pour Render : remplace "postgres://" par "postgresql://" si nécessaire
+
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
 
-# Ajoute sslmode=require si absent (obligatoire sur Render)
+
 if "sslmode" not in DATABASE_URL:
     separator = "&" if "?" in DATABASE_URL else "?"
     DATABASE_URL = DATABASE_URL + separator + "sslmode=require"
@@ -32,10 +31,7 @@ app.config['SQLALCHEMY_DATABASE_URI'] = DATABASE_URL
 app.config['UPLOAD_FOLDER'] = os.environ.get("UPLOAD_FOLDER", "uploads")
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
-# ✅ FIX PRINCIPAL : reconnexion automatique quand la connexion est morte
-# pool_pre_ping : teste la connexion avant chaque utilisation
-# pool_recycle  : recycle les connexions après 5 min (avant que Render les tue)
-# pool_size / max_overflow : limite les connexions simultanées (plan gratuit limité)
+
 app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
     "pool_pre_ping": True,
     "pool_recycle": 280,
