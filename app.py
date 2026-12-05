@@ -5,25 +5,25 @@ from flask_cors import CORS
 from datetime import datetime
 import os
 from geoalchemy2 import Geometry
-from sqlalchemy import func, create_engine
-from sqlalchemy.pool import QueuePool
+from sqlalchemy import func, text
 
 # ---------------------------
 # App + Config
 # ---------------------------
 app = Flask(__name__)
 CORS(app)  
+
+
 DATABASE_URL = os.environ.get(
     "SQLALCHEMY_DATABASE_URI",
     "postgresql://postgres:SAD@localhost/zacmbao"  
 )
 
-
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
 
 
-if "sslmode" not in DATABASE_URL:
+if "localhost" not in DATABASE_URL and "sslmode" not in DATABASE_URL:
     separator = "&" if "?" in DATABASE_URL else "?"
     DATABASE_URL = DATABASE_URL + separator + "sslmode=require"
 
@@ -39,12 +39,12 @@ app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
     "max_overflow": 2,
     "pool_timeout": 30,
     "connect_args": {
-        "connect_timeout": 10,
+        "connect_timeout": 15,
         "keepalives": 1,
         "keepalives_idle": 30,
         "keepalives_interval": 10,
         "keepalives_count": 5,
-    }
+    },
 }
 
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
@@ -78,8 +78,18 @@ class Signalement(db.Model):
             "date":        self.date.isoformat() if self.date else None,
             "geom":        geom_text,
             "latitude":    lat,
-            "longitude":   lng
+            "longitude":   lng,
         }
+
+
+with app.app_context():
+    try:
+        db.session.execute(text("CREATE EXTENSION IF NOT EXISTS postgis"))
+        db.session.commit()
+        db.create_all()
+    except Exception as e:
+        db.session.rollback()
+        print("Init DB error:", e)
 
 # ---------------------------
 # Routes
@@ -137,10 +147,8 @@ def serve_upload(filename):
 
 
 # ---------------------------
-# Main
+# Main (local uniquement)
 # ---------------------------
 if __name__ == "__main__":
-    with app.app_context():
-        db.create_all()
     port = int(os.environ.get("PORT", 5000))
     app.run(debug=True, host="0.0.0.0", port=port)
