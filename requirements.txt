@@ -1,6 +1,7 @@
 Flask
 Flask-Cors
 Flask-SQLAlchemy
+SQLAlchemy<2.1
 geoalchemy2
 psycopg2-binary
 gunicorn
